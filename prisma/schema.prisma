@@ -1,0 +1,1113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RoleCode {
+  ADMIN
+  WARDEN
+  PARENT
+  STUDENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  GRADUATED
+  TRANSFERRED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum LeaveStatus {
+  DRAFT
+  PENDING_PARENT_APPROVAL
+  PARENT_APPROVED
+  PARENT_REJECTED
+  PENDING_WARDEN_APPROVAL
+  WARDEN_APPROVED
+  WARDEN_REJECTED
+  LEAVE_GRANTED
+  CANCELLED
+  COMPLETED
+}
+
+enum LeaveApprovalAction {
+  SUBMITTED
+  PARENT_APPROVED
+  PARENT_REJECTED
+  FORWARDED_TO_WARDEN
+  WARDEN_APPROVED
+  WARDEN_REJECTED
+  CLARIFICATION_REQUESTED
+  LEAVE_GRANTED
+  CANCELLED
+  ADMIN_OVERRIDE
+}
+
+enum HostelType {
+  BOYS
+  GIRLS
+  CRRI
+}
+
+enum AllocationStatus {
+  ACTIVE
+  VACATED
+  TRANSFERRED
+}
+
+enum MovementType {
+  CHECK_IN
+  CHECK_OUT
+  LATE_RETURN
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum NotificationChannel {
+  IN_APP
+  SOCKET
+  EMAIL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ============================================================================
+// 1. AUTHENTICATION & USERS (5 tables)
+// ============================================================================
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  username     String    @unique @db.VarChar(80)
+  email        String    @unique @db.VarChar(150)
+  phone        String?   @db.VarChar(20)
+  fullName     String    @map("full_name") @db.VarChar(150)
+  passwordHash String    @map("password_hash")
+  profilePhoto String?   @map("profile_photo")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  userRoles                UserRole[]
+  passwordResets           PasswordReset[]
+  sessions                 UserSession[]
+  student                  Student?
+  parent                   Parent?
+  warden                   Warden?
+  faculty                  Faculty?
+  notifications            Notification[]
+  announcementRecipients   AnnouncementRecipient[]
+  announcementsCreated     Announcement[]              @relation("AnnouncementCreator")
+  auditLogs                AuditLog[]
+  fileUploads              FileUpload[]
+  leaveApprovalsActed      LeaveApprovalHistory[]      @relation("LeaveApprovalActor")
+  leaveOverrides           LeaveApplication[]          @relation("LeaveAdminOverride")
+  attendanceModLogs        AttendanceModificationLog[]
+  attendanceSessionsMarked AttendanceSession[]         @relation("AttendanceMarker")
+  leaveCancellations       LeaveCancellation[]
+
+  @@index([isActive])
+  @@map("users")
+}
+
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  code        RoleCode  @unique
+  name        String    @unique @db.VarChar(80)
+  description String?   @db.VarChar(255)
+  isActive    Boolean   @default(true) @map("is_active")
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  userRoles     UserRole[]
+  announcements Announcement[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_resets")
+}
+
+model UserSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  refreshToken String    @unique @map("refresh_token")
+  userAgent    String?   @map("user_agent") @db.VarChar(255)
+  ipAddress    String?   @map("ip_address") @db.VarChar(64)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("user_sessions")
+}
+
+// ============================================================================
+// 2. ACADEMIC MASTERS (11 tables)
+// ============================================================================
+
+model AcademicYear {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique @db.VarChar(50)
+  startDate DateTime  @map("start_date") @db.Date
+  endDate   DateTime  @map("end_date") @db.Date
+  isCurrent Boolean   @default(false) @map("is_current")
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semesters          Semester[]
+  classes            Class[]
+  students           Student[]
+  attendanceSessions AttendanceSession[]
+  timetables         Timetable[]
+
+  @@index([isCurrent, isActive])
+  @@map("academic_years")
+}
+
+model Course {
+  id            String    @id @default(uuid()) @db.Uuid
+  code          String    @unique @db.VarChar(30)
+  name          String    @unique @db.VarChar(150)
+  durationYears Decimal   @map("duration_years") @db.Decimal(3, 1)
+  isActive      Boolean   @default(true) @map("is_active")
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  professionalYears  ProfessionalYear[]
+  subjects           Subject[]
+  classes            Class[]
+  students           Student[]
+  attendanceSessions AttendanceSession[]
+
+  @@map("courses")
+}
+
+model ProfessionalYear {
+  id        String    @id @default(uuid()) @db.Uuid
+  courseId  String    @map("course_id") @db.Uuid
+  name      String    @db.VarChar(120)
+  sequence  Int
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course             Course              @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  semesters          Semester[]
+  subjects           Subject[]
+  classes            Class[]
+  students           Student[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([courseId, name])
+  @@unique([courseId, sequence])
+  @@map("professional_years")
+}
+
+model Semester {
+  id                 String    @id @default(uuid()) @db.Uuid
+  academicYearId     String    @map("academic_year_id") @db.Uuid
+  professionalYearId String    @map("professional_year_id") @db.Uuid
+  name               String    @db.VarChar(100)
+  startDate          DateTime  @map("start_date") @db.Date
+  endDate            DateTime  @map("end_date") @db.Date
+  isActive           Boolean   @default(true) @map("is_active")
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  academicYear       AcademicYear        @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  professionalYear   ProfessionalYear    @relation(fields: [professionalYearId], references: [id], onDelete: Restrict)
+  classes            Class[]
+  students           Student[]
+  attendanceSessions AttendanceSession[]
+  timetables         Timetable[]
+
+  @@unique([academicYearId, professionalYearId, name])
+  @@map("semesters")
+}
+
+model Department {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique @db.VarChar(30)
+  name      String    @unique @db.VarChar(150)
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subjects           Subject[]
+  classes            Class[]
+  students           Student[]
+  faculty            Faculty[]
+  clinicalPostings   ClinicalPosting[]
+  attendanceSessions AttendanceSession[]
+
+  @@map("departments")
+}
+
+model Subject {
+  id                 String    @id @default(uuid()) @db.Uuid
+  code               String    @unique @db.VarChar(30)
+  name               String    @db.VarChar(150)
+  facultyName        String?   @map("faculty_name") @db.VarChar(150)
+  departmentId       String    @map("department_id") @db.Uuid
+  courseId           String    @map("course_id") @db.Uuid
+  professionalYearId String    @map("professional_year_id") @db.Uuid
+  facultyId          String?   @map("faculty_id") @db.Uuid
+  isActive           Boolean   @default(true) @map("is_active")
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department         Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  course             Course              @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  professionalYear   ProfessionalYear    @relation(fields: [professionalYearId], references: [id], onDelete: Restrict)
+  faculty            Faculty?            @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  attendanceSessions AttendanceSession[]
+  timetableEntries   TimetableEntry[]
+
+  @@index([departmentId, professionalYearId])
+  @@map("subjects")
+}
+
+model Class {
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String    @db.VarChar(120)
+  batchName          String?   @map("batch_name") @db.VarChar(120)
+  admissionYear      Int       @map("admission_year")
+  coordinatorName    String?   @map("coordinator_name") @db.VarChar(150)
+  academicYearId     String    @map("academic_year_id") @db.Uuid
+  courseId           String    @map("course_id") @db.Uuid
+  professionalYearId String    @map("professional_year_id") @db.Uuid
+  semesterId         String    @map("semester_id") @db.Uuid
+  departmentId       String    @map("department_id") @db.Uuid
+  coordinatorId      String?   @map("coordinator_id") @db.Uuid
+  isActive           Boolean   @default(true) @map("is_active")
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  academicYear     AcademicYear             @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  course           Course                   @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  professionalYear ProfessionalYear         @relation(fields: [professionalYearId], references: [id], onDelete: Restrict)
+  semester         Semester                 @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  department       Department               @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  coordinator      Faculty?                 @relation(fields: [coordinatorId], references: [id], onDelete: SetNull)
+  batches          Batch[]
+  assignments      StudentClassAssignment[]
+  sessions         AttendanceSession[]
+  timetables       Timetable[]
+
+  @@unique([academicYearId, name])
+  @@map("classes")
+}
+
+model Batch {
+  id        String    @id @default(uuid()) @db.Uuid
+  classId   String    @map("class_id") @db.Uuid
+  name      String    @db.VarChar(100)
+  code      String    @unique @db.VarChar(40)
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  class            Class                    @relation(fields: [classId], references: [id], onDelete: Restrict)
+  assignments      StudentClassAssignment[]
+  sessions         AttendanceSession[]
+  timetables       Timetable[]
+  clinicalPostings ClinicalPosting[]
+
+  @@unique([classId, name])
+  @@map("batches")
+}
+
+model StudentClassAssignment {
+  id         String   @id @default(uuid()) @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  classId    String   @map("class_id") @db.Uuid
+  batchId    String?  @map("batch_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  isCurrent  Boolean  @default(true) @map("is_current")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Restrict)
+  batch   Batch?  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, classId, isCurrent])
+  @@index([classId, batchId])
+  @@map("student_class_assignments")
+}
+
+model AttendanceType {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique @db.VarChar(30)
+  name      String    @unique @db.VarChar(100)
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions         AttendanceSession[]
+  timetableEntries TimetableEntry[]
+
+  @@map("attendance_types")
+}
+
+model LeaveType {
+  id               String    @id @default(uuid()) @db.Uuid
+  name             String    @unique @db.VarChar(100)
+  requiresDocument Boolean   @default(false) @map("requires_document")
+  maxDays          Int?      @map("max_days")
+  isActive         Boolean   @default(true) @map("is_active")
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  leaveApplications LeaveApplication[]
+
+  @@map("leave_types")
+}
+
+// ============================================================================
+// 3. STUDENT & STAFF MANAGEMENT (7 tables)
+// ============================================================================
+
+model Student {
+  id                 String        @id @default(uuid()) @db.Uuid
+  userId             String        @unique @map("user_id") @db.Uuid
+  studentCode        String        @unique @map("student_code") @db.VarChar(40)
+  admissionNumber    String        @unique @map("admission_number") @db.VarChar(50)
+  registerNumber     String        @unique @map("register_number") @db.VarChar(50)
+  fullName           String        @map("full_name") @db.VarChar(150)
+  gender             Gender
+  dateOfBirth        DateTime?     @map("date_of_birth") @db.Date
+  bloodGroup         String?       @map("blood_group") @db.VarChar(10)
+  phone              String        @db.VarChar(20)
+  email              String        @unique @db.VarChar(150)
+  residentialAddress String?       @map("residential_address")
+  admissionDate      DateTime      @map("admission_date") @db.Date
+  emergencyContact   String        @map("emergency_contact") @db.VarChar(20)
+  academicYearId     String        @map("academic_year_id") @db.Uuid
+  courseId           String        @map("course_id") @db.Uuid
+  professionalYearId String        @map("professional_year_id") @db.Uuid
+  semesterId         String        @map("semester_id") @db.Uuid
+  departmentId       String        @map("department_id") @db.Uuid
+  status             StudentStatus @default(ACTIVE)
+  deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user               User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  academicYear       AcademicYear               @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  course             Course                     @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  professionalYear   ProfessionalYear           @relation(fields: [professionalYearId], references: [id], onDelete: Restrict)
+  semester           Semester                   @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  department         Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  parentLinks        ParentStudent[]
+  classAssignments   StudentClassAssignment[]
+  documents          StudentDocument[]
+  attendanceRecords  AttendanceRecord[]
+  leaveApplications  LeaveApplication[]
+  hostelAllocations  HostelAllocation[]
+  movementRecords    HostelMovementRecord[]
+  postingAssignments PostingStudentAssignment[]
+
+  @@index([courseId, professionalYearId, departmentId])
+  @@index([status])
+  @@map("students")
+}
+
+model Parent {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @unique @map("user_id") @db.Uuid
+  fullName         String    @map("full_name") @db.VarChar(150)
+  email            String    @unique @db.VarChar(150)
+  phone            String    @db.VarChar(20)
+  emergencyContact String?   @map("emergency_contact") @db.VarChar(20)
+  occupation       String?   @db.VarChar(100)
+  address          String?
+  isActive         Boolean   @default(true) @map("is_active")
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  studentLinks ParentStudent[]
+
+  @@map("parents")
+}
+
+model ParentStudent {
+  id           String   @id @default(uuid()) @db.Uuid
+  parentId     String   @map("parent_id") @db.Uuid
+  studentId    String   @map("student_id") @db.Uuid
+  relationship String   @db.VarChar(50)
+  isPrimary    Boolean  @default(false) @map("is_primary")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parent  Parent  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+  @@map("parent_student")
+}
+
+model Warden {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @unique @map("user_id") @db.Uuid
+  employeeId String    @unique @map("employee_id") @db.VarChar(40)
+  fullName   String    @map("full_name") @db.VarChar(150)
+  email      String    @unique @db.VarChar(150)
+  phone      String    @db.VarChar(20)
+  isActive   Boolean   @default(true) @map("is_active")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  hostelAssignments WardenHostelAssignment[]
+  movementRecords   HostelMovementRecord[]
+
+  @@map("wardens")
+}
+
+model Faculty {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String?   @unique @map("user_id") @db.Uuid
+  employeeId   String    @unique @map("employee_id") @db.VarChar(40)
+  fullName     String    @map("full_name") @db.VarChar(150)
+  designation  String    @db.VarChar(100)
+  departmentId String    @map("department_id") @db.Uuid
+  email        String    @unique @db.VarChar(150)
+  phone        String    @db.VarChar(20)
+  isActive     Boolean   @default(true) @map("is_active")
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department         Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  subjects           Subject[]
+  coordinatedClasses Class[]
+  timetableEntries   TimetableEntry[]
+  clinicalPostings   ClinicalPosting[]
+
+  @@index([departmentId])
+  @@map("faculty")
+}
+
+model WardenHostelAssignment {
+  id        String   @id @default(uuid()) @db.Uuid
+  wardenId  String   @map("warden_id") @db.Uuid
+  hostelId  String   @map("hostel_id") @db.Uuid
+  blockId   String?  @map("block_id") @db.Uuid
+  isPrimary Boolean  @default(true) @map("is_primary")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  warden Warden       @relation(fields: [wardenId], references: [id], onDelete: Cascade)
+  hostel Hostel       @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  block  HostelBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
+
+  @@unique([wardenId, hostelId, blockId])
+  @@index([hostelId])
+  @@map("warden_hostel_assignments")
+}
+
+model StudentDocument {
+  id           String    @id @default(uuid()) @db.Uuid
+  studentId    String    @map("student_id") @db.Uuid
+  fileUploadId String?   @map("file_upload_id") @db.Uuid
+  title        String    @db.VarChar(150)
+  category     String    @db.VarChar(80)
+  fileUrl      String    @map("file_url")
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fileUpload FileUpload? @relation(fields: [fileUploadId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@map("student_documents")
+}
+
+// ============================================================================
+// 4. ATTENDANCE MANAGEMENT (3 tables)
+// ============================================================================
+
+model AttendanceSession {
+  id                 String   @id @default(uuid()) @db.Uuid
+  academicYearId     String   @map("academic_year_id") @db.Uuid
+  courseId           String   @map("course_id") @db.Uuid
+  professionalYearId String   @map("professional_year_id") @db.Uuid
+  semesterId         String   @map("semester_id") @db.Uuid
+  departmentId       String   @map("department_id") @db.Uuid
+  classId            String   @map("class_id") @db.Uuid
+  batchId            String?  @map("batch_id") @db.Uuid
+  subjectId          String   @map("subject_id") @db.Uuid
+  attendanceTypeId   String   @map("attendance_type_id") @db.Uuid
+  sessionDate        DateTime @map("session_date") @db.Date
+  sessionName        String   @map("session_name") @db.VarChar(50)
+  markedByUserId     String   @map("marked_by_user_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  academicYear     AcademicYear       @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  course           Course             @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  professionalYear ProfessionalYear   @relation(fields: [professionalYearId], references: [id], onDelete: Restrict)
+  semester         Semester           @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  department       Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  class            Class              @relation(fields: [classId], references: [id], onDelete: Restrict)
+  batch            Batch?             @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  subject          Subject            @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  attendanceType   AttendanceType     @relation(fields: [attendanceTypeId], references: [id], onDelete: Restrict)
+  markedBy         User               @relation("AttendanceMarker", fields: [markedByUserId], references: [id], onDelete: Restrict)
+  records          AttendanceRecord[]
+
+  @@unique([classId, subjectId, sessionDate, sessionName])
+  @@index([sessionDate, subjectId])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id        String           @id @default(uuid()) @db.Uuid
+  sessionId String           @map("session_id") @db.Uuid
+  studentId String           @map("student_id") @db.Uuid
+  status    AttendanceStatus
+  remarks   String?          @db.VarChar(255)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  session          AttendanceSession           @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  student          Student                     @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  modificationLogs AttendanceModificationLog[]
+
+  @@unique([sessionId, studentId])
+  @@index([studentId, status])
+  @@map("attendance_records")
+}
+
+model AttendanceModificationLog {
+  id                 String           @id @default(uuid()) @db.Uuid
+  attendanceRecordId String           @map("attendance_record_id") @db.Uuid
+  previousStatus     AttendanceStatus @map("previous_status")
+  newStatus          AttendanceStatus @map("new_status")
+  modifiedByUserId   String           @map("modified_by_user_id") @db.Uuid
+  reason             String?          @db.VarChar(255)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  modifiedBy       User             @relation(fields: [modifiedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([attendanceRecordId])
+  @@map("attendance_modification_logs")
+}
+
+// ============================================================================
+// 5. LEAVE MANAGEMENT (4 tables)
+// ============================================================================
+
+model LeaveApplication {
+  id                 String      @id @default(uuid()) @db.Uuid
+  referenceNumber    String      @unique @map("reference_number") @db.VarChar(50)
+  studentId          String      @map("student_id") @db.Uuid
+  leaveTypeId        String      @map("leave_type_id") @db.Uuid
+  startDate          DateTime    @map("start_date") @db.Date
+  endDate            DateTime    @map("end_date") @db.Date
+  numberOfDays       Int         @map("number_of_days")
+  reason             String
+  contactDuringLeave String      @map("contact_during_leave") @db.VarChar(20)
+  destination        String?     @db.VarChar(255)
+  status             LeaveStatus @default(PENDING_PARENT_APPROVAL)
+  appliedAt          DateTime    @default(now()) @map("applied_at") @db.Timestamptz(6)
+  parentActionAt     DateTime?   @map("parent_action_at") @db.Timestamptz(6)
+  wardenActionAt     DateTime?   @map("warden_action_at") @db.Timestamptz(6)
+  grantedAt          DateTime?   @map("granted_at") @db.Timestamptz(6)
+  overrideByUserId   String?     @map("override_by_user_id") @db.Uuid
+  overrideReason     String?     @map("override_reason")
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student         Student                @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  leaveType       LeaveType              @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  overrideBy      User?                  @relation("LeaveAdminOverride", fields: [overrideByUserId], references: [id], onDelete: SetNull)
+  approvalHistory LeaveApprovalHistory[]
+  attachments     LeaveAttachment[]
+  cancellation    LeaveCancellation?
+
+  @@index([studentId, status])
+  @@index([startDate, endDate])
+  @@map("leave_applications")
+}
+
+model LeaveApprovalHistory {
+  id                 String              @id @default(uuid()) @db.Uuid
+  leaveApplicationId String              @map("leave_application_id") @db.Uuid
+  stage              String              @db.VarChar(60)
+  action             LeaveApprovalAction
+  actorUserId        String              @map("actor_user_id") @db.Uuid
+  actorRole          RoleCode            @map("actor_role")
+  comments           String?
+  actedAt            DateTime            @default(now()) @map("acted_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Cascade)
+  actor            User             @relation("LeaveApprovalActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([leaveApplicationId, actedAt])
+  @@map("leave_approval_history")
+}
+
+model LeaveAttachment {
+  id                 String   @id @default(uuid()) @db.Uuid
+  leaveApplicationId String   @map("leave_application_id") @db.Uuid
+  fileUploadId       String?  @map("file_upload_id") @db.Uuid
+  fileName           String   @map("file_name") @db.VarChar(200)
+  fileUrl            String   @map("file_url")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Cascade)
+  fileUpload       FileUpload?      @relation(fields: [fileUploadId], references: [id], onDelete: SetNull)
+
+  @@index([leaveApplicationId])
+  @@map("leave_attachments")
+}
+
+model LeaveCancellation {
+  id                 String   @id @default(uuid()) @db.Uuid
+  leaveApplicationId String   @unique @map("leave_application_id") @db.Uuid
+  cancelledByUserId  String   @map("cancelled_by_user_id") @db.Uuid
+  reason             String?
+  cancelledAt        DateTime @default(now()) @map("cancelled_at") @db.Timestamptz(6)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Cascade)
+  cancelledBy      User             @relation(fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+
+  @@map("leave_cancellations")
+}
+
+// ============================================================================
+// 6. HOSTEL MANAGEMENT (5 tables)
+// ============================================================================
+
+model Hostel {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @unique @db.VarChar(150)
+  type      HostelType
+  capacity  Int
+  address   String?
+  isActive  Boolean    @default(true) @map("is_active")
+  deletedAt DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  blocks            HostelBlock[]
+  rooms             HostelRoom[]
+  allocations       HostelAllocation[]
+  wardenAssignments WardenHostelAssignment[]
+
+  @@map("hostels")
+}
+
+model HostelBlock {
+  id        String    @id @default(uuid()) @db.Uuid
+  hostelId  String    @map("hostel_id") @db.Uuid
+  name      String    @db.VarChar(80)
+  floors    Int       @default(1)
+  isActive  Boolean   @default(true) @map("is_active")
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hostel            Hostel                   @relation(fields: [hostelId], references: [id], onDelete: Restrict)
+  rooms             HostelRoom[]
+  wardenAssignments WardenHostelAssignment[]
+
+  @@unique([hostelId, name])
+  @@map("hostel_blocks")
+}
+
+model HostelRoom {
+  id          String    @id @default(uuid()) @db.Uuid
+  hostelId    String    @map("hostel_id") @db.Uuid
+  blockId     String    @map("block_id") @db.Uuid
+  floor       String    @db.VarChar(20)
+  roomNumber  String    @map("room_number") @db.VarChar(30)
+  bedCapacity Int       @map("bed_capacity")
+  occupancy   Int       @default(0)
+  isAvailable Boolean   @default(true) @map("is_available")
+  isActive    Boolean   @default(true) @map("is_active")
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  hostel      Hostel             @relation(fields: [hostelId], references: [id], onDelete: Restrict)
+  block       HostelBlock        @relation(fields: [blockId], references: [id], onDelete: Restrict)
+  allocations HostelAllocation[]
+
+  @@unique([hostelId, blockId, roomNumber])
+  @@index([isAvailable])
+  @@map("hostel_rooms")
+}
+
+model HostelAllocation {
+  id          String           @id @default(uuid()) @db.Uuid
+  studentId   String           @map("student_id") @db.Uuid
+  hostelId    String           @map("hostel_id") @db.Uuid
+  roomId      String           @map("room_id") @db.Uuid
+  bedNumber   String?          @map("bed_number") @db.VarChar(20)
+  allocatedAt DateTime         @default(now()) @map("allocated_at") @db.Timestamptz(6)
+  vacatedAt   DateTime?        @map("vacated_at") @db.Timestamptz(6)
+  status      AllocationStatus @default(ACTIVE)
+  deletedAt   DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  hostel  Hostel     @relation(fields: [hostelId], references: [id], onDelete: Restrict)
+  room    HostelRoom @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, status])
+  @@index([roomId, status])
+  @@map("hostel_allocations")
+}
+
+model HostelMovementRecord {
+  id               String       @id @default(uuid()) @db.Uuid
+  studentId        String       @map("student_id") @db.Uuid
+  wardenId         String       @map("warden_id") @db.Uuid
+  movementType     MovementType @map("movement_type")
+  recordedAt       DateTime     @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  expectedReturnAt DateTime?    @map("expected_return_at") @db.Timestamptz(6)
+  remarks          String?      @db.VarChar(255)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  warden  Warden  @relation(fields: [wardenId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, recordedAt])
+  @@map("hostel_movement_records")
+}
+
+// ============================================================================
+// 7. TIMETABLE & CLINICAL POSTINGS (4 tables)
+// ============================================================================
+
+model Timetable {
+  id             String    @id @default(uuid()) @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  semesterId     String    @map("semester_id") @db.Uuid
+  classId        String    @map("class_id") @db.Uuid
+  batchId        String?   @map("batch_id") @db.Uuid
+  name           String    @db.VarChar(150)
+  effectiveFrom  DateTime  @map("effective_from") @db.Date
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  isActive       Boolean   @default(true) @map("is_active")
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  academicYear AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  semester     Semester         @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  class        Class            @relation(fields: [classId], references: [id], onDelete: Restrict)
+  batch        Batch?           @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  entries      TimetableEntry[]
+
+  @@index([classId, isActive])
+  @@map("timetables")
+}
+
+model TimetableEntry {
+  id               String    @id @default(uuid()) @db.Uuid
+  timetableId      String    @map("timetable_id") @db.Uuid
+  dayOfWeek        DayOfWeek @map("day_of_week")
+  startTime        String    @map("start_time") @db.VarChar(10)
+  endTime          String    @map("end_time") @db.VarChar(10)
+  subjectId        String    @map("subject_id") @db.Uuid
+  facultyId        String?   @map("faculty_id") @db.Uuid
+  facultyName      String?   @map("faculty_name") @db.VarChar(150)
+  attendanceTypeId String    @map("attendance_type_id") @db.Uuid
+  roomLocation     String?   @map("room_location") @db.VarChar(120)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  timetable      Timetable      @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  subject        Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  faculty        Faculty?       @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  attendanceType AttendanceType @relation(fields: [attendanceTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([timetableId, dayOfWeek, startTime])
+  @@map("timetable_entries")
+}
+
+model ClinicalPosting {
+  id             String    @id @default(uuid()) @db.Uuid
+  departmentId   String    @map("department_id") @db.Uuid
+  batchId        String    @map("batch_id") @db.Uuid
+  supervisorId   String?   @map("supervisor_id") @db.Uuid
+  supervisorName String?   @map("supervisor_name") @db.VarChar(150)
+  postingName    String    @map("posting_name") @db.VarChar(150)
+  location     String    @db.VarChar(150)
+  startDate    DateTime  @map("start_date") @db.Date
+  endDate      DateTime  @map("end_date") @db.Date
+  isActive     Boolean   @default(true) @map("is_active")
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department         Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  batch              Batch                      @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  supervisor         Faculty?                   @relation(fields: [supervisorId], references: [id], onDelete: SetNull)
+  studentAssignments PostingStudentAssignment[]
+
+  @@index([departmentId, startDate])
+  @@map("clinical_postings")
+}
+
+model PostingStudentAssignment {
+  id                String   @id @default(uuid()) @db.Uuid
+  clinicalPostingId String   @map("clinical_posting_id") @db.Uuid
+  studentId         String   @map("student_id") @db.Uuid
+  remarks           String?  @db.VarChar(255)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  clinicalPosting ClinicalPosting @relation(fields: [clinicalPostingId], references: [id], onDelete: Cascade)
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicalPostingId, studentId])
+  @@map("posting_student_assignments")
+}
+
+// ============================================================================
+// 8. NOTIFICATIONS (5 tables)
+// ============================================================================
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  title     String    @db.VarChar(200)
+  message   String
+  type      String    @db.VarChar(60)
+  isRead    Boolean   @default(false) @map("is_read")
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  metadata  Json?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveryLogs NotificationDeliveryLog[]
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  id        String              @id @default(uuid()) @db.Uuid
+  code      String              @unique @db.VarChar(80)
+  channel   NotificationChannel
+  subject   String              @db.VarChar(200)
+  body      String
+  isActive  Boolean             @default(true) @map("is_active")
+  deletedAt DateTime?           @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("notification_templates")
+}
+
+model NotificationDeliveryLog {
+  id             String              @id @default(uuid()) @db.Uuid
+  notificationId String              @map("notification_id") @db.Uuid
+  channel        NotificationChannel
+  status         DeliveryStatus      @default(PENDING)
+  recipient      String              @db.VarChar(150)
+  errorMessage   String?             @map("error_message")
+  sentAt         DateTime?           @map("sent_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, status])
+  @@map("notification_delivery_logs")
+}
+
+model Announcement {
+  id              String    @id @default(uuid()) @db.Uuid
+  title           String    @db.VarChar(200)
+  message         String
+  targetRoleId    String?   @map("target_role_id") @db.Uuid
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  scheduledAt     DateTime? @map("scheduled_at") @db.Timestamptz(6)
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz(6)
+  isActive        Boolean   @default(true) @map("is_active")
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  targetRole Role?                   @relation(fields: [targetRoleId], references: [id], onDelete: SetNull)
+  createdBy  User                    @relation("AnnouncementCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  recipients AnnouncementRecipient[]
+
+  @@index([publishedAt])
+  @@map("announcements")
+}
+
+model AnnouncementRecipient {
+  id             String    @id @default(uuid()) @db.Uuid
+  announcementId String    @map("announcement_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@map("announcement_recipients")
+}
+
+// ============================================================================
+// 9. SYSTEM MANAGEMENT (3 tables)
+// ============================================================================
+
+model SystemSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique @db.VarChar(100)
+  value     Json
+  category  String   @default("general") @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("system_settings")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  action    String   @db.VarChar(80)
+  entity    String   @db.VarChar(80)
+  entityId  String?  @map("entity_id") @db.VarChar(80)
+  details   Json?
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([entity, createdAt])
+  @@map("audit_logs")
+}
+
+model FileUpload {
+  id               String    @id @default(uuid()) @db.Uuid
+  uploadedByUserId String    @map("uploaded_by_user_id") @db.Uuid
+  originalName     String    @map("original_name") @db.VarChar(255)
+  storedName       String    @map("stored_name") @db.VarChar(255)
+  mimeType         String    @map("mime_type") @db.VarChar(120)
+  sizeBytes        Int       @map("size_bytes")
+  storagePath      String    @map("storage_path")
+  publicUrl        String    @map("public_url")
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploadedBy       User              @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  studentDocuments StudentDocument[]
+  leaveAttachments LeaveAttachment[]
+
+  @@index([uploadedByUserId])
+  @@map("file_uploads")
+}
