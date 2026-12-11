@@ -86,7 +86,7 @@ async function main() {
   }
 
   // 2. Admin & Academic Dean User
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@vmc.edu.in').toLowerCase().trim();
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@edu.in').toLowerCase().trim();
   const adminUser = await upsertUserWithRole({
     username: process.env.ADMIN_USERNAME || 'admin@2026',
     email: adminEmail,
@@ -490,7 +490,7 @@ async function main() {
   const wardenSpecs = [
     {
       username: 'warden_vaigai_0132',
-      email: 'warden.vaigai@vmc.edu.in',
+      email: 'warden.vaigai@edu.in',
       employeeId: 'WRD-2026-01',
       fullName: 'Mr. M. Muruganandam',
       phone: '9842120001',
@@ -498,7 +498,7 @@ async function main() {
     },
     {
       username: 'warden_cauvery',
-      email: 'warden.cauvery@vmc.edu.in',
+      email: 'warden.cauvery@edu.in',
       employeeId: 'WRD-2026-02',
       fullName: 'Mrs. S. Selvi',
       phone: '9842120002',
@@ -506,7 +506,7 @@ async function main() {
     },
     {
       username: 'warden_crri',
-      email: 'warden.crri@vmc.edu.in',
+      email: 'warden.crri@edu.in',
       employeeId: 'WRD-2026-03',
       fullName: 'Mr. K. Pandian',
       phone: '9842120003',
@@ -550,26 +550,26 @@ async function main() {
 
   // 14. Students & Parents (12 Demo Students)
   const studentSpecs = [
-    { code: 'VMC26002', reg: 'REG2026002', adm: 'ADM2026002', name: 'Ananya Krishnan', gender: 'FEMALE', blood: 'O+', className: 'MBBS 2026 Batch A', hostel: 'Cauvery Women Hostel', room: 'C-101', parentName: 'Mr. K. Krishnan', rel: 'Father', parentOcc: 'Civil Engineer' },
-    { code: 'VMC26003', reg: 'REG2026003', adm: 'ADM2026003', name: 'Vikramaditya S', gender: 'MALE', blood: 'A+', className: 'MBBS 2026 Batch A', hostel: 'Vaigai Men Hostel', room: 'V-202', parentName: 'Mrs. L. Sundari', rel: 'Mother', parentOcc: 'School Principal' },
-    { code: 'VMC26004', reg: 'REG2026004', adm: 'ADM2026004', name: 'Priyadharshini M', gender: 'FEMALE', blood: 'B+', className: 'MBBS 2026 Batch A', hostel: 'Cauvery Women Hostel', room: 'C-101', parentName: 'Mr. M. Muthukumar', rel: 'Father', parentOcc: 'Bank Manager' },
-    { code: 'VMC26005', reg: 'REG2026005', adm: 'ADM2026005', name: 'Arjun Narayanan', gender: 'MALE', blood: 'AB+', className: 'MBBS 2026 Batch A', hostel: 'Vaigai Men Hostel', room: 'V-202', parentName: 'Dr. S. Narayanan', rel: 'Father', parentOcc: 'Physician' },
-    { code: 'VMC26006', reg: 'REG2026006', adm: 'ADM2026006', name: 'Divya Bharathi R', gender: 'FEMALE', blood: 'O-', className: 'MBBS 2026 Batch A', hostel: 'Cauvery Women Hostel', room: 'C-102', parentName: 'Mr. R. Rajkumar', rel: 'Father', parentOcc: 'Businessman' },
-    { code: 'VMC26007', reg: 'REG2026007', adm: 'ADM2026007', name: 'Siddharth Ramesh', gender: 'MALE', blood: 'B+', className: 'MBBS 2026 Batch B', hostel: 'Vaigai Men Hostel', room: 'V-203', parentName: 'Mrs. G. Ramesh', rel: 'Mother', parentOcc: 'Professor' },
-    { code: 'VMC26008', reg: 'REG2026008', adm: 'ADM2026008', name: 'Keerthana V', gender: 'FEMALE', blood: 'A+', className: 'MBBS 2026 Batch B', hostel: 'Cauvery Women Hostel', room: 'C-102', parentName: 'Mr. V. Velmurugan', rel: 'Father', parentOcc: 'Advocate' },
-    { code: 'VMC26009', reg: 'REG2026009', adm: 'ADM2026009', name: 'Pranav Subramanian', gender: 'MALE', blood: 'O+', className: 'MBBS 2026 Batch B', hostel: 'Vaigai Men Hostel', room: 'V-203', parentName: 'Mr. S. Subramanian', rel: 'Father', parentOcc: 'Chartered Accountant' },
-    { code: 'VMC26010', reg: 'REG2026010', adm: 'ADM2026010', name: 'Nandhini B', gender: 'FEMALE', blood: 'B-', className: 'MBBS 2026 Batch B', hostel: 'Cauvery Women Hostel', room: 'C-201', parentName: 'Mrs. K. Bhuvaneswari', rel: 'Mother', parentOcc: 'Govt. Officer' },
-    { code: 'VMC25011', reg: 'REG2025011', adm: 'ADM2025011', name: 'Harishankar T', gender: 'MALE', blood: 'A-', className: 'MBBS 2025 Phase II', hostel: 'Vaigai Men Hostel', room: 'V-101', parentName: 'Mr. T. Thirumalai', rel: 'Father', parentOcc: 'Agriculturist' },
-    { code: 'VMC25012', reg: 'REG2025012', adm: 'ADM2025012', name: 'Meera Sundaram', gender: 'FEMALE', blood: 'O+', className: 'MBBS 2025 Phase II', hostel: 'Cauvery Women Hostel', room: 'C-201', parentName: 'Mrs. R. Sundaram', rel: 'Mother', parentOcc: 'Architect' },
-    { code: 'VMC25013', reg: 'REG2025013', adm: 'ADM2025013', name: 'Rohan Chakravarthy', gender: 'MALE', blood: 'AB-', className: 'MBBS 2025 Phase II', hostel: 'Vaigai Men Hostel', room: 'V-101', parentName: 'Dr. C. Chakravarthy', rel: 'Father', parentOcc: 'Surgeon' },
+    { code: 'STU26002', reg: 'REG2026002', adm: 'ADM2026002', name: 'Ananya Krishnan', gender: 'FEMALE', blood: 'O+', className: 'MBBS 2026 Batch A', hostel: 'Cauvery Women Hostel', room: 'C-101', parentName: 'Mr. K. Krishnan', rel: 'Father', parentOcc: 'Civil Engineer' },
+    { code: 'STU26003', reg: 'REG2026003', adm: 'ADM2026003', name: 'Vikramaditya S', gender: 'MALE', blood: 'A+', className: 'MBBS 2026 Batch A', hostel: 'Vaigai Men Hostel', room: 'V-202', parentName: 'Mrs. L. Sundari', rel: 'Mother', parentOcc: 'School Principal' },
+    { code: 'STU26004', reg: 'REG2026004', adm: 'ADM2026004', name: 'Priyadharshini M', gender: 'FEMALE', blood: 'B+', className: 'MBBS 2026 Batch A', hostel: 'Cauvery Women Hostel', room: 'C-101', parentName: 'Mr. M. Muthukumar', rel: 'Father', parentOcc: 'Bank Manager' },
+    { code: 'STU26005', reg: 'REG2026005', adm: 'ADM2026005', name: 'Arjun Narayanan', gender: 'MALE', blood: 'AB+', className: 'MBBS 2026 Batch A', hostel: 'Vaigai Men Hostel', room: 'V-202', parentName: 'Dr. S. Narayanan', rel: 'Father', parentOcc: 'Physician' },
+    { code: 'STU26006', reg: 'REG2026006', adm: 'ADM2026006', name: 'Divya Bharathi R', gender: 'FEMALE', blood: 'O-', className: 'MBBS 2026 Batch A', hostel: 'Cauvery Women Hostel', room: 'C-102', parentName: 'Mr. R. Rajkumar', rel: 'Father', parentOcc: 'Businessman' },
+    { code: 'STU26007', reg: 'REG2026007', adm: 'ADM2026007', name: 'Siddharth Ramesh', gender: 'MALE', blood: 'B+', className: 'MBBS 2026 Batch B', hostel: 'Vaigai Men Hostel', room: 'V-203', parentName: 'Mrs. G. Ramesh', rel: 'Mother', parentOcc: 'Professor' },
+    { code: 'STU26008', reg: 'REG2026008', adm: 'ADM2026008', name: 'Keerthana V', gender: 'FEMALE', blood: 'A+', className: 'MBBS 2026 Batch B', hostel: 'Cauvery Women Hostel', room: 'C-102', parentName: 'Mr. V. Velmurugan', rel: 'Father', parentOcc: 'Advocate' },
+    { code: 'STU26009', reg: 'REG2026009', adm: 'ADM2026009', name: 'Pranav Subramanian', gender: 'MALE', blood: 'O+', className: 'MBBS 2026 Batch B', hostel: 'Vaigai Men Hostel', room: 'V-203', parentName: 'Mr. S. Subramanian', rel: 'Father', parentOcc: 'Chartered Accountant' },
+    { code: 'STU26010', reg: 'REG2026010', adm: 'ADM2026010', name: 'Nandhini B', gender: 'FEMALE', blood: 'B-', className: 'MBBS 2026 Batch B', hostel: 'Cauvery Women Hostel', room: 'C-201', parentName: 'Mrs. K. Bhuvaneswari', rel: 'Mother', parentOcc: 'Govt. Officer' },
+    { code: 'STU25011', reg: 'REG2025011', adm: 'ADM2025011', name: 'Harishankar T', gender: 'MALE', blood: 'A-', className: 'MBBS 2025 Phase II', hostel: 'Vaigai Men Hostel', room: 'V-101', parentName: 'Mr. T. Thirumalai', rel: 'Father', parentOcc: 'Agriculturist' },
+    { code: 'STU25012', reg: 'REG2025012', adm: 'ADM2025012', name: 'Meera Sundaram', gender: 'FEMALE', blood: 'O+', className: 'MBBS 2025 Phase II', hostel: 'Cauvery Women Hostel', room: 'C-201', parentName: 'Mrs. R. Sundaram', rel: 'Mother', parentOcc: 'Architect' },
+    { code: 'STU25013', reg: 'REG2025013', adm: 'ADM2025013', name: 'Rohan Chakravarthy', gender: 'MALE', blood: 'AB-', className: 'MBBS 2025 Phase II', hostel: 'Vaigai Men Hostel', room: 'V-101', parentName: 'Dr. C. Chakravarthy', rel: 'Father', parentOcc: 'Surgeon' },
   ];
 
   const createdStudents = [];
   for (let i = 0; i < studentSpecs.length; i += 1) {
     const s = studentSpecs[i];
     const slug = s.code.toLowerCase();
-    const stuEmail = `${slug}@vmc.edu.in`;
-    const parEmail = `parent.${slug}@vmc.edu.in`;
+    const stuEmail = `${slug}@edu.in`;
+    const parEmail = `parent.${slug}@edu.in`;
     const cls = classMap[s.className];
     const batch = batchMap[s.className];
 
@@ -832,7 +832,7 @@ async function main() {
   ];
 
   // Low-attendance demo students for defaulter list
-  const lowAttendanceCodes = new Set(['VMC26003', 'VMC25011']);
+  const lowAttendanceCodes = new Set(['STU26003', 'STU25011']);
 
   for (let idx = 0; idx < sessionBlueprints.length; idx += 1) {
     const sb = sessionBlueprints[idx];
