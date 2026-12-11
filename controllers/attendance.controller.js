@@ -3,6 +3,7 @@ const { sendSuccess } = require('../utils/apiResponse');
 const { BadRequestError, ConflictError, NotFoundError } = require('../utils/errors');
 const { notifyUser } = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
+const { getInstitutionSettings } = require('../services/branding.service');
 
 const toTitleStatus = (s) => {
   if (!s) return 'Present';
@@ -163,6 +164,8 @@ const listAttendance = async (req, res, next) => {
       remarks: r.remarks || '',
     }));
 
+    const instSettings = await getInstitutionSettings();
+    const minAttendancePercentage = Number(instSettings.minAttendancePercentage ?? 75);
     const total = items.length;
     const present = items.filter((i) => i.status === 'Present' || i.status === 'Late').length;
     const absent = items.filter((i) => i.status === 'Absent').length;
@@ -172,7 +175,15 @@ const listAttendance = async (req, res, next) => {
     return sendSuccess(res, {
       data: {
         records: items,
-        summary: { total, present, absent, excused, percentage },
+        summary: {
+          total,
+          present,
+          absent,
+          excused,
+          percentage,
+          minAttendancePercentage,
+          isBelowMinimum: total > 0 && percentage < minAttendancePercentage,
+        },
       },
     });
   } catch (err) {

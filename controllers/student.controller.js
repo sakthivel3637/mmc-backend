@@ -2,6 +2,7 @@ const { prisma } = require('../config/database');
 const { sendSuccess } = require('../utils/apiResponse');
 const { NotFoundError } = require('../utils/errors');
 const { submitLeave, cancelLeaveByStudent, formatLeave } = require('../services/leave.service');
+const { getInstitutionSettings } = require('../services/branding.service');
 
 const toTitleStatus = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : 'Present');
 
@@ -26,7 +27,7 @@ const getStudentDashboard = async (req, res, next) => {
     const student = await getStudentContext(req.user.id);
     const activeClass = student.classAssignments[0]?.class || null;
 
-    const [attendanceRows, leaveRows, timetableRows, notifsRows] = await Promise.all([
+    const [attendanceRows, leaveRows, timetableRows, notifsRows, instSettings] = await Promise.all([
       prisma.attendanceRecord.findMany({ where: { studentId: student.id }, take: 1000 }),
       prisma.leaveApplication.findMany({
         where: { studentId: student.id },
@@ -45,8 +46,10 @@ const getStudentDashboard = async (req, res, next) => {
         take: 10,
         orderBy: { createdAt: 'desc' },
       }),
+      getInstitutionSettings(),
     ]);
 
+    const minAttendancePercentage = Number(instSettings.minAttendancePercentage ?? 75);
     const presentDays = attendanceRows.filter((a) => a.status === 'PRESENT' || a.status === 'LATE').length;
     const absentDays = attendanceRows.filter((a) => a.status === 'ABSENT').length;
     const percentage = attendanceRows.length
@@ -64,6 +67,8 @@ const getStudentDashboard = async (req, res, next) => {
         },
         kpis: {
           monthlyAttendancePct: percentage,
+          minAttendancePercentage,
+          isBelowMinimum: attendanceRows.length > 0 && percentage < minAttendancePercentage,
           totalPresentDays: presentDays,
           totalAbsentDays: absentDays,
           pendingLeaves: leaveRows.filter((l) =>
@@ -120,13 +125,17 @@ const getMyProfile = async (req, res, next) => {
 const getMyAttendance = async (req, res, next) => {
   try {
     const student = await getStudentContext(req.user.id);
-    const rows = await prisma.attendanceRecord.findMany({
-      where: { studentId: student.id },
-      take: 1000,
-      orderBy: { createdAt: 'desc' },
-      include: { session: { include: { subject: true } } },
-    });
+    const [rows, instSettings] = await Promise.all([
+      prisma.attendanceRecord.findMany({
+        where: { studentId: student.id },
+        take: 1000,
+        orderBy: { createdAt: 'desc' },
+        include: { session: { include: { subject: true } } },
+      }),
+      getInstitutionSettings(),
+    ]);
 
+    const minAttendancePercentage = Number(instSettings.minAttendancePercentage ?? 75);
     const items = rows.map((r) => ({
       id: r.id,
       date: r.session?.sessionDate ? r.session.sessionDate.toISOString().slice(0, 10) : '',
@@ -140,7 +149,17 @@ const getMyAttendance = async (req, res, next) => {
     const percentage = items.length ? Number(((present / items.length) * 100).toFixed(2)) : 0;
 
     return sendSuccess(res, {
-      data: { records: items, summary: { total: items.length, present, absent, percentage } },
+      data: {
+        records: items,
+        summary: {
+          total: items.length,
+          present,
+          absent,
+          percentage,
+          minAttendancePercentage,
+          isBelowMinimum: items.length > 0 && percentage < minAttendancePercentage,
+        },
+      },
     });
   } catch (err) {
     return next(err);

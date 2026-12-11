@@ -2,6 +2,7 @@ const { prisma } = require('../config/database');
 const { sendSuccess } = require('../utils/apiResponse');
 const { ForbiddenError, NotFoundError } = require('../utils/errors');
 const { parentActOnLeave, formatLeave } = require('../services/leave.service');
+const { getInstitutionSettings } = require('../services/branding.service');
 
 const toTitleStatus = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase() : 'Present');
 
@@ -58,6 +59,8 @@ const getParentDashboard = async (req, res, next) => {
       }),
     ]);
 
+    const instSettings = await getInstitutionSettings();
+    const minAttendancePercentage = Number(instSettings.minAttendancePercentage ?? 75);
     const presentCount = attendanceRows.filter((a) => a.status === 'PRESENT' || a.status === 'LATE').length;
     const attendancePct = attendanceRows.length ? Math.round((presentCount / attendanceRows.length) * 100) : 100;
 
@@ -68,6 +71,8 @@ const getParentDashboard = async (req, res, next) => {
         kpis: {
           linkedChildrenCount: children.length,
           attendancePercentage: attendancePct,
+          minAttendancePercentage,
+          isBelowMinimum: attendanceRows.length > 0 && attendancePct < minAttendancePercentage,
           pendingLeaveRequests: leaveRows.filter((l) => l.status === 'PENDING_PARENT_APPROVAL').length,
           approvedLeaves: leaveRows.filter((l) => l.status === 'LEAVE_GRANTED').length,
           rejectedLeaves: leaveRows.filter((l) => ['PARENT_REJECTED', 'WARDEN_REJECTED'].includes(l.status)).length,
@@ -98,13 +103,17 @@ const getChildAttendance = async (req, res, next) => {
     }
     assertChildAccess(children, studentId);
 
-    const rows = await prisma.attendanceRecord.findMany({
-      where: { studentId },
-      take: 1000,
-      orderBy: { createdAt: 'desc' },
-      include: { session: { include: { subject: true } } },
-    });
+    const [rows, instSettings] = await Promise.all([
+      prisma.attendanceRecord.findMany({
+        where: { studentId },
+        take: 1000,
+        orderBy: { createdAt: 'desc' },
+        include: { session: { include: { subject: true } } },
+      }),
+      getInstitutionSettings(),
+    ]);
 
+    const minAttendancePercentage = Number(instSettings.minAttendancePercentage ?? 75);
     const items = rows.map((r) => ({
       id: r.id,
       date: r.session?.sessionDate ? r.session.sessionDate.toISOString().slice(0, 10) : '',
@@ -118,7 +127,17 @@ const getChildAttendance = async (req, res, next) => {
     const percentage = items.length ? Number(((present / items.length) * 100).toFixed(2)) : 0;
 
     return sendSuccess(res, {
-      data: { records: items, summary: { total: items.length, present, absent, percentage } },
+      data: {
+        records: items,
+        summary: {
+          total: items.length,
+          present,
+          absent,
+          percentage,
+          minAttendancePercentage,
+          isBelowMinimum: items.length > 0 && percentage < minAttendancePercentage,
+        },
+      },
     });
   } catch (err) {
     return next(err);
