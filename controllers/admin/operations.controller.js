@@ -2,6 +2,7 @@ const { prisma } = require('../../config/database');
 const { sendSuccess } = require('../../utils/apiResponse');
 const { adminOverrideLeave, formatLeave } = require('../../services/leave.service');
 const { recordAudit } = require('../../services/audit.service');
+const { getInstitutionSettings, normalizeSettings } = require('../../services/branding.service');
 
 const STATUS_TO_ENUM = {
   'Pending Parent Approval': 'PENDING_PARENT_APPROVAL',
@@ -117,12 +118,7 @@ const getReports = async (req, res, next) => {
 
 const getSettings = async (req, res, next) => {
   try {
-    const row = await prisma.systemSetting.findUnique({ where: { key: 'institution_profile' } });
-    const settings = row?.value || {
-      institutionName: 'Madurai Medical College',
-      minAttendancePercentage: 75,
-      requireParentApprovalBeforeWarden: true,
-    };
+    const settings = await getInstitutionSettings();
     return sendSuccess(res, { data: { settings } });
   } catch (err) {
     return next(err);
@@ -131,17 +127,18 @@ const getSettings = async (req, res, next) => {
 
 const updateSettings = async (req, res, next) => {
   try {
+    const payload = normalizeSettings(req.body);
     const updated = await prisma.systemSetting.upsert({
       where: { key: 'institution_profile' },
-      update: { value: req.body },
-      create: { key: 'institution_profile', category: 'general', value: req.body },
+      update: { value: payload },
+      create: { key: 'institution_profile', category: 'general', value: payload },
     });
     await recordAudit({
       userId: req.user?.id,
       action: 'UPDATE_SETTINGS',
       entity: 'SystemSetting',
       entityId: updated.id,
-      details: { key: 'institution_profile', settings: req.body },
+      details: { key: 'institution_profile', settings: payload },
       ipAddress: req.ip,
     });
     return sendSuccess(res, { message: 'System settings saved', data: updated.value });

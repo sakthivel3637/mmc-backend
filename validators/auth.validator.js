@@ -1,7 +1,7 @@
 const { body } = require('express-validator');
 
 const loginValidator = [
-  body('email').isEmail().withMessage('Valid email is required'),
+  body('email').trim().notEmpty().withMessage('Email or username is required'),
   body('password').notEmpty().withMessage('Password is required'),
   body('portalRole')
     .optional()

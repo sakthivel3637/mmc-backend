@@ -44,9 +44,9 @@ async function main() {
   const adminRole = await prisma.role.findUnique({ where: { code: 'ADMIN' } });
 
   // 2. Initial Admin Account from .env
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@mmc.edu.in').toLowerCase().trim();
-  const adminUsername = process.env.ADMIN_USERNAME || 'mmc_admin';
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@MMC2026';
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@vmc.edu.in').toLowerCase().trim();
+  const adminUsername = process.env.ADMIN_USERNAME || 'admin@2026';
+  const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@123';
   const adminName = process.env.ADMIN_NAME || 'Admin';
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 

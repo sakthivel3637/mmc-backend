@@ -13,6 +13,8 @@ const wardenRoutes = require('./routes/warden.routes');
 const parentRoutes = require('./routes/parent.routes');
 const studentRoutes = require('./routes/student.routes');
 const notificationRoutes = require('./routes/notifications.routes');
+const { getPublicBranding } = require('./services/branding.service');
+const { sendSuccess } = require('./utils/apiResponse');
 
 const app = express();
 
@@ -43,6 +45,15 @@ app.use('/uploads', express.static(path.resolve(__dirname, config.upload.dir)));
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, service: 'mmc-backend', status: 'healthy', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/public/branding', async (req, res, next) => {
+  try {
+    const branding = await getPublicBranding();
+    return sendSuccess(res, { data: { branding } });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.use('/api/auth', authRoutes);

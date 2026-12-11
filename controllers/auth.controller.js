@@ -7,6 +7,7 @@ const { UnauthorizedError, BadRequestError, ForbiddenError, NotFoundError } = re
 const { sendEmail } = require('../services/email.service');
 const { recordAudit } = require('../services/audit.service');
 const { getPermissionsForRole } = require('../services/permissions.service');
+const { getPublicBranding } = require('../services/branding.service');
 
 const getPrimaryRole = (user) => {
   const codes = (user.userRoles || []).map((ur) => String(ur.role?.code || '').toLowerCase()).filter(Boolean);
@@ -40,10 +41,13 @@ const sanitizeUser = (user) => {
 const login = async (req, res, next) => {
   try {
     const { email, password, portalRole } = req.body;
-    const normalizedEmail = String(email).toLowerCase().trim();
+    const identifier = String(email).toLowerCase().trim();
 
     const user = await prisma.user.findFirst({
-      where: { email: normalizedEmail, deletedAt: null },
+      where: {
+        deletedAt: null,
+        OR: [{ email: identifier }, { username: identifier }],
+      },
       include: { userRoles: { include: { role: true } } },
     });
 
@@ -122,9 +126,10 @@ const forgotPassword = async (req, res, next) => {
         { expiresIn: config.jwt.resetExpiresIn }
       );
       const resetUrl = `${config.clientUrl}/reset-password?token=${resetToken}`;
+      const branding = await getPublicBranding();
       await sendEmail({
         to: user.email,
-        subject: 'Madurai Medical College — Password Reset',
+        subject: `${branding.institutionName} — Password Reset`,
         text: `Reset your password using this link: ${resetUrl}`,
         html: `<p>Click <a href="${resetUrl}">here</a> to reset your password. This link expires in 15 minutes.</p>`,
       });
